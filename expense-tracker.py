@@ -47,12 +47,18 @@ def money(kobo: int) -> str:
     return f"₦{kobo // 100:,}.{kobo % 100:02d}"
 
 
-def fetch(conn, month=None):
+def fetch(conn, month=None, year=None):
     query = "SELECT id, spent_on, category, amount_kobo, note FROM expenses"
+    conditions = []
     params = []
     if month:
-        query += " WHERE CAST(strftime('%m', spent_on) AS INTEGER) = ?"
+        conditions.append("CAST(strftime('%m', spent_on) AS INTEGER) = ?")
         params.append(month)
+    if year:
+        conditions.append("CAST(strftime('%Y', spent_on) AS INTEGER) = ?")
+        params.append(year)
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
     return conn.execute(query + " ORDER BY spent_on, id", params).fetchall()
 
 
@@ -67,7 +73,7 @@ def add(conn, args):
 
 
 def list_expenses(conn, args):
-    rows = fetch(conn, args.month)
+    rows = fetch(conn, args.month, args.year)
     if not rows:
         print("No expenses found.")
         return
@@ -77,7 +83,7 @@ def list_expenses(conn, args):
 
 def summary(conn, args):
     totals = {}
-    for _, _, category, kobo, _ in fetch(conn, args.month):
+    for _, _, category, kobo, _ in fetch(conn, args.month, args.year):
         totals[category] = totals.get(category, 0) + kobo
     if not totals:
         print("No expenses found.")
@@ -117,6 +123,7 @@ def build_parser() -> argparse.ArgumentParser:
     for name, func in (("list", list_expenses), ("summary", summary)):
         p = sub.add_parser(name, help=f"{name} expenses")
         p.add_argument("--month", type=int, choices=range(1, 13), metavar="1-12")
+        p.add_argument("--year", type=int)
         p.set_defaults(func=func)
 
     p = sub.add_parser("delete", help="delete an expense")
